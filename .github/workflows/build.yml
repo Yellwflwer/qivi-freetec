@@ -1,0 +1,63 @@
+name: Build QIVI FreeTec VST3
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run unit tests
+        run: cargo test --lib
+
+      - name: Bundle release VST3 (Windows x86_64)
+        run: cargo xtask bundle pultec_eqp1a --release
+
+      - name: Package Windows VST3 zip
+        shell: pwsh
+        run: Compress-Archive -Path "target/bundled/QIVI FreeTec.vst3" -DestinationPath qivi-freetec-windows-x86_64-vst3.zip -Force
+
+      - name: Upload Windows VST3 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qivi-freetec-windows-x86_64-vst3
+          path: qivi-freetec-windows-x86_64-vst3.zip
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run unit tests
+        run: cargo test --lib
+
+      - name: Bundle Universal VST3 (Apple Silicon + Intel)
+        run: cargo xtask bundle-universal pultec_eqp1a --release
+
+      - name: Ad-hoc sign macOS VST3 bundle
+        run: codesign --force --deep --sign - "target/bundled/QIVI FreeTec.vst3"
+
+      - name: Package macOS Universal VST3 zip
+        run: ditto -c -k --keepParent "target/bundled/QIVI FreeTec.vst3" qivi-freetec-macos-universal-vst3.zip
+
+      - name: Upload macOS VST3 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qivi-freetec-macos-universal-vst3
+          path: qivi-freetec-macos-universal-vst3.zip

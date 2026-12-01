@@ -1,0 +1,27 @@
+[package]
+name = "pultec_eqp1a"
+version = "0.1.0"
+edition = "2021"
+authors = ["QIVI FreeTec"]
+license = "GPL-3.0-or-later"
+description = "QIVI FreeTec EQP-1A Passive Program Equalizer"
+
+[workspace]
+members = ["xtask"]
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git" }
+nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git" }
+
+[features]
+default = []
+assert_process_allocs = ["nih_plug/assert_process_allocs"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

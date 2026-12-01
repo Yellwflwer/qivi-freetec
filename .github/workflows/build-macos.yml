@@ -1,0 +1,49 @@
+name: Build macOS VST3
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchains (Apple Silicon + Intel)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build Apple Silicon (arm64) VST3
+        run: cargo xtask bundle pultec_eqp1a --release --target aarch64-apple-darwin
+
+      - name: Save arm64 bundle
+        run: |
+          mkdir -p dist
+          cp -R target/bundled/*.vst3 dist/
+
+      - name: Build Intel (x86_64) VST3
+        run: cargo xtask bundle pultec_eqp1a --release --target x86_64-apple-darwin
+
+      - name: Combine into Universal Binary & Ad-hoc Codesign
+        run: |
+          BUNDLE_NAME=$(basename dist/*.vst3)
+          BIN_NAME=$(basename "dist/$BUNDLE_NAME/Contents/MacOS/"*)
+          lipo -create \
+            "dist/$BUNDLE_NAME/Contents/MacOS/$BIN_NAME" \
+            "target/bundled/$BUNDLE_NAME/Contents/MacOS/$BIN_NAME" \
+            -output "dist/$BUNDLE_NAME/Contents/MacOS/$BIN_NAME"
+          codesign --force --deep --sign - "dist/$BUNDLE_NAME"
+          lipo -info "dist/$BUNDLE_NAME/Contents/MacOS/$BIN_NAME"
+
+      - name: Upload macOS Universal VST3 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QIVI-FreeTec-macOS-Universal-VST3
+          path: dist/*.vst3
