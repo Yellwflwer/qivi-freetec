@@ -15,15 +15,15 @@ const VT5_R_12K: f64 = 12_000.0;
 /// Exact analytical flat divider insertion loss (dB) matching `10k : (1k || 12k)`.
 pub const VT5_PASSIVE_INSERTION_LOSS_DB: f64 = 21.462155050449326;
 
-const VT5_LB_R_MAX: f64 = 14_600.0;
+const VT5_LB_R_MAX: f64 = 69_828.96;
 const VT5_LC_R_MAX: f64 = 160_000.0;
 
 const VT5_MC_R_DCR: f64 = 270.0;
 const VT5_MC_R_SCALE: f64 = 1_000.0;
 const VT5_MC_Z_CHAR: f64 = 1_750.0;
 
-const VT5_HB_R_DCR: f64 = 529.0;
-const VT5_HB_R_BW_POT: f64 = 2_409.0;
+const VT5_HB_R_DCR: f64 = 450.0;
+const VT5_HB_R_BW_POT: f64 = 2_440.0;
 
 #[inline(always)]
 fn sanitize_state(v: f64) -> f64 {
@@ -53,15 +53,15 @@ fn smooth_pot(t: f64, p: f64, q: f64, a: f64) -> f64 {
 #[inline]
 fn vt5_lb_cap(f_hz: f64) -> f64 {
     if f_hz <= 30.0 {
-        1.820e-6
+        1.8263e-6
     } else if f_hz <= 50.0 {
-        0.825e-6
+        0.8510e-6
     } else if f_hz <= 80.0 {
-        0.6067e-6
+        0.6337e-6
     } else if f_hz <= 120.0 {
-        0.392e-6
+        0.4011e-6
     } else {
-        0.2871e-6
+        0.2939e-6
     }
 }
 
@@ -191,10 +191,10 @@ impl Vt5EqCoeffs {
 
         // 1. High Boost 10 kΩ bridge + tapped inductor + continuous Q damping (0.6 Broad .. 1.7 Sharp)
         let hb_norm = (s.high_boost_db as f64 / 14.0).clamp(0.0, 1.0);
-        let b = smooth_pot(hb_norm, 1.00, 1.25, 0.40);
+        let b = smooth_pot(hb_norm, 0.9315, 1.2712, 0.4370);
         let q_clamped = (s.hf_q as f64).clamp(0.6, 1.7);
         let u_damp = ((1.7 - q_clamped) / (1.7 - 0.6)).clamp(0.0, 1.0);
-        let r_s = VT5_HB_R_DCR + u_damp.powf(0.82) * VT5_HB_R_BW_POT;
+        let r_s = VT5_HB_R_DCR + u_damp.powf(0.815) * VT5_HB_R_BW_POT;
 
         let r1 = (1.0 - b) * VT5_R_HB_POT;
         let r2 = b * VT5_R_HB_POT;
@@ -264,11 +264,11 @@ impl Vt5EqCoeffs {
         let g_la_br = 1.0 / (VT5_R_12K + z_la);
         let k_la = g_la_br * z_la;
 
-        let g_ab = g_hc + g_mc_rlc + g_la_br;
+        let g_ab = g_hc + g_la_br;
 
         // 5. Low Boost R_lb || C_lb (V_B <-> GND)
         let lb_norm = (s.low_boost_db as f64 / 16.0).clamp(0.0, 1.0);
-        let r_lb = smooth_pot(lb_norm, 0.40, 2.50, 24.0) * VT5_LB_R_MAX;
+        let r_lb = smooth_pot(lb_norm, 0.1615, 2.5190, 162.2580) * VT5_LB_R_MAX;
         let c_lb = vt5_lb_cap(s.low_boost_freq_hz);
         let g_clb = 2.0 * fs * c_lb;
         let z_lb = if r_lb > 0.0 {
@@ -278,7 +278,8 @@ impl Vt5EqCoeffs {
         };
 
         // 6. Closed-form 2x2 MNA conductance matrix for (V_A, V_B)
-        let a11 = g_hb + g_ab;
+        //    Mid Cut shunts V_A <-> GND so simultaneous LB + MC locks the notch at f_mc.
+        let a11 = g_hb + g_ab + g_mc_rlc;
         let a12 = -g_ab;
         let a21 = -z_lb * g_ab;
         let a22 = 1.0 + z_lb * g_ab;
@@ -388,9 +389,9 @@ impl Vt5PassiveEqChannel {
         } else {
             0.0
         };
-        let i_h_ab = c.k_hc * i_h_hc + i_h_mc - c.k_la * self.s_la;
+        let i_h_ab = c.k_hc * i_h_hc - c.k_la * self.s_la;
 
-        let b1 = c.g_hb * x + c.k_hb * i_h_hb - i_h_ab;
+        let b1 = c.g_hb * x + c.k_hb * i_h_hb - i_h_ab - i_h_mc;
         let b2 = c.z_lb * (i_h_ab + self.s_lb);
         let v_a = (b1 * c.a22 - c.a12 * b2) * c.inv_det;
         let v_b = (c.a11 * b2 - b1 * c.a21) * c.inv_det;
@@ -410,7 +411,7 @@ impl Vt5PassiveEqChannel {
         self.s_hc = sanitize_state(2.0 * c.rc_hc * i_hc + self.s_hc);
 
         if c.mc_active {
-            let i_mc = c.g_mc_rlc * (v_a - v_b + self.s_l_mc - self.s_c_mc);
+            let i_mc = c.g_mc_rlc * (v_a + self.s_l_mc - self.s_c_mc);
             self.s_l_mc = sanitize_state(2.0 * c.rl_mc * i_mc - self.s_l_mc);
             self.s_c_mc = sanitize_state(2.0 * c.rc_mc * i_mc + self.s_c_mc);
         } else {

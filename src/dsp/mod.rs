@@ -675,22 +675,21 @@ impl Vt5ChannelDsp {
         let y0 = self.passive_eq.process_cached(u0);
         let y1 = self.passive_eq.process_cached(u1);
         let eq_out = self.os2.downsample(y0, y1);
-        let raw = self.analog.process_post_eq_at_rate(eq_out, self.sample_rate);
+        let raw = self.analog.process_post_eq_cached(eq_out);
         let y_amp = self.os_align_delay.process(raw, 12);
         self.analog.process_dc_block_cached(y_amp)
     }
 
     #[inline(always)]
     pub fn process_steady_x2(&mut self, x: f64) -> f64 {
-        let fs2 = self.sample_rate * 2.0;
         let [u0, u1] = self.os2.upsample(x);
         let v_in0 = self.analog.process_input_cached(u0);
         let v_p0 = self.passive_eq.process_cached(v_in0);
-        let y0 = self.analog.process_post_eq_at_rate(v_p0, fs2);
+        let y0 = self.analog.process_post_eq_cached(v_p0);
 
         let v_in1 = self.analog.process_input_cached(u1);
         let v_p1 = self.passive_eq.process_cached(v_in1);
-        let y1 = self.analog.process_post_eq_at_rate(v_p1, fs2);
+        let y1 = self.analog.process_post_eq_cached(v_p1);
 
         let raw = self.os2.downsample(y0, y1);
         let y_amp = self.os_align_delay.process(raw, 12);
@@ -699,29 +698,28 @@ impl Vt5ChannelDsp {
 
     #[inline(always)]
     pub fn process_steady_x4(&mut self, x: f64) -> f64 {
-        let fs4 = self.sample_rate * 4.0;
         let [u0, u1] = self.os2.upsample(x);
 
         let [u00, u01] = self.os4.upsample(u0);
         let vp00 = self
             .passive_eq
             .process_cached(self.analog.process_input_cached(u00));
-        let o00 = self.analog.process_post_eq_at_rate(vp00, fs4);
+        let o00 = self.analog.process_post_eq_cached(vp00);
         let vp01 = self
             .passive_eq
             .process_cached(self.analog.process_input_cached(u01));
-        let o01 = self.analog.process_post_eq_at_rate(vp01, fs4);
+        let o01 = self.analog.process_post_eq_cached(vp01);
         let z0 = self.os4.downsample(o00, o01);
 
         let [u10, u11] = self.os4.upsample(u1);
         let vp10 = self
             .passive_eq
             .process_cached(self.analog.process_input_cached(u10));
-        let o10 = self.analog.process_post_eq_at_rate(vp10, fs4);
+        let o10 = self.analog.process_post_eq_cached(vp10);
         let vp11 = self
             .passive_eq
             .process_cached(self.analog.process_input_cached(u11));
-        let o11 = self.analog.process_post_eq_at_rate(vp11, fs4);
+        let o11 = self.analog.process_post_eq_cached(vp11);
         let z1 = self.os4.downsample(o10, o11);
 
         let d0 = self.os4_align_z1;
